@@ -1,0 +1,80 @@
+# Step 0: Setup Environment
+
+Before starting the project, create an isolated Python environment and install all required dependencies.
+
+## 1. Create Project Folder
+
+```bash
+mkdir bert_plus_thesis
+cd bert_plus_thesis
+```
+
+## 2. Create and Activate Virtual Environment
+
+### Linux / macOS
+
+```bash
+python -m venv venv
+source venv/bin/activate
+```
+
+### Windows
+
+```bash
+python -m venv venv
+venv\Scripts\activate
+```
+
+## 3. Install Required Dependencies
+
+```bash
+pip install torch transformers datasets scikit-learn pandas tqdm pyyaml flask
+```
+
+### Package Overview
+
+| Package      | Purpose                                |
+| ------------ | -------------------------------------- |
+| torch        | Deep learning framework                |
+| transformers | Pretrained BERT and Transformer models |
+| datasets     | Dataset loading and preprocessing      |
+| scikit-learn | Evaluation metrics and utilities       |
+| pandas       | Data handling and analysis             |
+| tqdm         | Progress bars during training          |
+| pyyaml       | Configuration file management          |
+| flask        | Web API deployment                     |
+
+## 4. Verify Installation
+
+Run the following command:
+
+```bash
+pip list
+```
+
+Ensure all required packages are installed successfully.
+
+## 5. Create Project Structure
+
+Create the project files and folders according to the architecture defined for the BERT+ thesis project.
+
+Example:
+
+```text
+bert_plus_thesis/
+│
+├── data/
+├── models/
+├── src/
+├── configs/
+├── api/
+├── outputs/
+├── requirements.txt
+└── README.md
+```
+
+The environment is now ready for dataset preparation and model development.
+
+
+pip freeze > requirements.txt
+which is considered a best practice for research/thesis projects because it preserves the exact package versions used during experimentation.

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BERT+ Demo</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+      .container {
+        background-color: white;
+        padding: 30px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      h1 {
+        color: #333;
+        text-align: center;
+      }
+      .task-section {
+        margin-bottom: 30px;
+      }
+      textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        font-size: 14px;
+        resize: vertical;
+        min-height: 120px;
+      }
+      button {
+        background-color: #007bff;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 16px;
+      }
+      button:hover {
+        background-color: #0056b3;
+      }
+      .result {
+        margin-top: 15px;
+        padding: 15px;
+        background-color: #e7f3ff;
+        border-left: 4px solid #007bff;
+        border-radius: 4px;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>BERT+ Demo</h1>
+
+      <div class="task-section">
+        <h2>Text Classification</h2>
+        <textarea
+          id="classifyText"
+          placeholder="Enter text for classification..."
+        ></textarea>
+        <button onclick="classify()">Classify</button>
+        <div id="classifyResult" class="result hidden"></div>
+      </div>
+
+      <div class="task-section">
+        <h2>Text Summarization</h2>
+        <textarea
+          id="summarizeText"
+          placeholder="Enter text for summarization..."
+        ></textarea>
+        <button onclick="summarize()">Summarize</button>
+        <div id="summarizeResult" class="result hidden"></div>
+      </div>
+    </div>
+
+    <script>
+      function classify() {
+        const text = document.getElementById("classifyText").value;
+        if (!text) {
+          alert("Please enter text");
+          return;
+        }
+
+        fetch("/classify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            const result = document.getElementById("classifyResult");
+            result.innerHTML = `<strong>Prediction:</strong> ${data.prediction}`;
+            result.classList.remove("hidden");
+          });
+      }
+
+      function summarize() {
+        const text = document.getElementById("summarizeText").value;
+        if (!text) {
+          alert("Please enter text");
+          return;
+        }
+
+        fetch("/summarize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            const result = document.getElementById("summarizeResult");
+            result.innerHTML = `<strong>Summary:</strong> ${data.summary}`;
+            result.classList.remove("hidden");
+          });
+      }
+    </script>
+  </body>
+</html>

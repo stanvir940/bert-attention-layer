@@ -1,0 +1,1 @@
+python3 train.py --dataset bangla_news --model bert_plus_attention --epochs 1

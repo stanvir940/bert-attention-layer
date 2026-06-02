@@ -1,0 +1,59 @@
+# BERT+ Thesis Configuration
+
+# Model Configuration
+model:
+  classification:
+    ag_news:
+      model_name: "bert-base-multilingual-cased"
+      num_classes: 4
+      dropout: 0.1
+    bangla_news:
+      model_name: "bert-base-multilingual-cased"
+      num_classes: 9
+      dropout: 0.1
+    bert_plus_attention:
+      model_name: "bert-base-multilingual-cased"
+      num_classes: 9
+      dropout: 0.1
+
+  summarization:
+    model_name: "google/mt5-small" # or BanglaT5
+    max_article_length: 512
+    max_summary_length: 128
+
+# Training Configuration
+training:
+  batch_size: 32
+  num_epochs: 3
+  learning_rate: 2e-5
+  warmup_steps: 500
+  weight_decay: 0.01
+  device: "cuda" # or "cpu"
+
+# Data Configuration
+data:
+  ag_news_train: "data/ag_news/train.csv"
+  ag_news_test: "data/ag_news/test.csv"
+  bangla_news_dir: "data/bangla_news/bangla_news_5class"
+  bangla_news_classes_dir: "data/bangla_news/bangla_news_5class"
+  summarization_train: "data/bangla_summarization/multi_ban_abs/train.jsonl"
+  summarization_test: "data/bangla_summarization/bn_news_summarization/bn_news_summarization.json"
+
+# Training task configuration
+task:
+  classification_dataset: "bangla_news" # or "ag_news"
+  classification_model: "bert_plus_attention" # or "baseline"
+
+# Output Configuration
+output:
+  models_dir: "outputs/models"
+  predictions_dir: "outputs/predictions"
+  logs_dir: "outputs/logs"
+
+# Evaluation Configuration
+evaluation:
+  metrics:
+    - accuracy
+    - f1
+    - rouge # for summarization
+  save_predictions: true
