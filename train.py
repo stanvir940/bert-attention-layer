@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-Simple training script for BERT+ Classification models.
+Simple training script for fine-tuning pretrained BERT-based classification models.
+Supports baseline BERT and BERT + custom attention layer architectures.
 Trains on AG News or Bangla News datasets.
 """
 
 import os
 import sys
+import random
 import torch
 import argparse
-from torch.utils.data import DataLoader
+from collections import Counter
+from torch.utils.data import DataLoader, Subset
 from torch.optim import AdamW
 from transformers import BertTokenizer
 from tqdm import tqdm
@@ -20,6 +23,51 @@ from src.datasets.ag_news_dataset import AGNewsDataset
 from src.datasets.bangla_news_dataset import BanglaNewsDataset
 from src.models.bert_baseline import BERTBaselineClassifier
 from src.models.bert_plus_attention import BERTPlusAttentionClassifier
+
+
+def get_dataset_labels(dataset):
+    base = dataset.dataset if isinstance(dataset, Subset) else dataset
+    if hasattr(base, "labels"):
+        labels = base.labels
+        if isinstance(dataset, Subset):
+            return [labels[i] for i in dataset.indices]
+        return labels
+    if hasattr(base, "dataset"):
+        return list(base.dataset["label"])
+    raise ValueError("Unable to extract labels from dataset")
+
+
+def print_dataset_label_stats(dataset, name="Dataset"):
+    labels = get_dataset_labels(dataset)
+    counts = Counter(labels)
+    print(f"{name} unique labels: {sorted(counts)}")
+    print(f"{name} class counts: {dict(counts)}")
+    return counts
+
+
+def sample_dataset_per_class(dataset, samples_per_class, dataset_name="dataset"):
+    labels = list(get_dataset_labels(dataset))
+    label_counts = Counter(labels)
+    print(f"{dataset_name} class counts before sampling: {dict(label_counts)}")
+
+    if any(count < samples_per_class for count in label_counts.values()):
+        raise ValueError(
+            f"Requested {samples_per_class} samples per class, but some classes have fewer examples: {dict(label_counts)}"
+        )
+
+    indices_by_class = {}
+    for idx, label in enumerate(labels):
+        indices_by_class.setdefault(label, []).append(idx)
+
+    sampled_indices = []
+    for label, indices in indices_by_class.items():
+        sampled_indices.extend(random.sample(indices, samples_per_class))
+
+    random.shuffle(sampled_indices)
+    sampled_dataset = Subset(dataset, sampled_indices)
+    sampled_counts = Counter([labels[idx] for idx in sampled_indices])
+    print(f"{dataset_name} class counts after sampling: {dict(sampled_counts)}")
+    return sampled_dataset
 
 
 def train_epoch(model, train_loader, optimizer, device):
@@ -88,17 +136,33 @@ def main():
     parser.add_argument("--epochs", type=int, default=3, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=32, help="Batch size")
     parser.add_argument("--lr", type=float, default=2e-5, help="Learning rate")
-    parser.add_argument("--max_len", type=int, default=256, help="Max sequence length")
-    parser.add_argument("--device", default="cpu", help="Device: cuda or cpu")
+    parser.add_argument("--max_len", type=int, default=128, help="Max sequence length")
+    parser.add_argument("--device", choices=["auto", "cuda", "mps", "cpu"], default="auto",
+                       help="Device to use: auto, cuda, mps, or cpu")
+    parser.add_argument("--samples_per_class", type=int, default=None,
+                       help="Sample the same number of examples per class for balanced training/validation")
     
     args = parser.parse_args()
     
     # Set device
-    if args.device == "cuda":
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+    mps_available = getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available()
+    if args.device == "auto":
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif mps_available:
+            device = "mps"
+        else:
+            device = "cpu"
+    elif args.device == "cuda":
+        device = "cuda" if torch.cuda.is_available() else ("mps" if mps_available else "cpu")
+    elif args.device == "mps":
+        device = "mps" if mps_available else "cpu"
     else:
         device = "cpu"
+
     print(f"Using device: {device}")
+    if args.device != device:
+        print(f"Requested device '{args.device}' unavailable, falling back to '{device}'.")
     
     # Initialize tokenizer
     tokenizer = BertTokenizer.from_pretrained("bert-base-multilingual-cased")
@@ -110,44 +174,56 @@ def main():
     print(f"  Epochs: {args.epochs}")
     print(f"  Batch Size: {args.batch_size}")
     print(f"  Learning Rate: {args.lr}")
+    print(f"  Max Length: {args.max_len}")
     print(f"{'='*60}\n")
     
     # Load dataset
     if args.dataset == "ag_news":
         print("Loading AG News dataset...")
-        data_dir = "data/ag_news/train.csv"
-        num_classes = 4
         
         train_dataset = AGNewsDataset(
-            csv_path=data_dir,
-            tokenizer=tokenizer,
-            max_length=args.max_len,
-            split="train"
+            split="train",
+            max_len=args.max_len
         )
         val_dataset = AGNewsDataset(
-            csv_path=data_dir,
-            tokenizer=tokenizer,
-            max_length=args.max_len,
-            split="val"
+            split="test",
+            max_len=args.max_len
         )
     else:  # bangla_news
         print("Loading Bangla News dataset...")
-        data_dir = "data/bangla_news/bangla_news_5class"
-        num_classes = 9
         
         train_dataset = BanglaNewsDataset(
-            data_dir=data_dir,
+            data_dir="data/bangla_news/bangla_news_5class",
             tokenizer=tokenizer,
             max_len=args.max_len,
             split="train"
         )
         val_dataset = BanglaNewsDataset(
-            data_dir=data_dir,
+            data_dir="data/bangla_news/bangla_news_5class",
             tokenizer=tokenizer,
             max_len=args.max_len,
             split="val"
         )
-    
+        print(f"Bangla class_to_label mapping: {train_dataset.class_to_label}")
+
+    print_dataset_label_stats(train_dataset, name="Training before sampling")
+    print_dataset_label_stats(val_dataset, name="Validation before sampling")
+
+    if args.samples_per_class is not None:
+        print(f"Sampling {args.samples_per_class} examples per class for balanced datasets...")
+        train_dataset = sample_dataset_per_class(train_dataset, args.samples_per_class, dataset_name="Training")
+        val_dataset = sample_dataset_per_class(val_dataset, args.samples_per_class, dataset_name="Validation")
+        print_dataset_label_stats(train_dataset, name="Training after sampling")
+        print_dataset_label_stats(val_dataset, name="Validation after sampling")
+
+    # Determine actual number of classes
+    train_labels = get_dataset_labels(train_dataset)
+    val_labels = get_dataset_labels(val_dataset)
+    actual_labels = sorted(set(train_labels) | set(val_labels))
+    num_classes = len(actual_labels)
+    print(f"Actual labels seen across train/validation: {actual_labels}")
+    print(f"Actual number of classes: {num_classes}\n")
+
     # Create data loaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size)

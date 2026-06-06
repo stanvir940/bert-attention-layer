@@ -1,4 +1,5 @@
 import os
+import random
 import pandas as pd
 import torch
 from torch.utils.data import Dataset
@@ -20,8 +21,15 @@ class BanglaNewsDataset(Dataset):
         self.tokenizer = tokenizer
         self.max_len = max_len
 
-        # Get class directories
-        classes = sorted([d for d in os.listdir(data_dir) if os.path.isdir(os.path.join(data_dir, d))])
+        # Get class directories that contain CSV files
+        classes = sorted(
+            d for d in os.listdir(data_dir)
+            if os.path.isdir(os.path.join(data_dir, d))
+            and any(f.endswith('.csv') for f in os.listdir(os.path.join(data_dir, d)))
+        )
+        if not classes:
+            raise ValueError(f"No class directories with CSV files found in {data_dir}")
+
         self.class_to_label = {c: i for i, c in enumerate(classes)}
         self.label_to_class = {i: c for c, i in self.class_to_label.items()}
 
@@ -52,21 +60,25 @@ class BanglaNewsDataset(Dataset):
                     print(f"Error loading {csv_path}: {e}")
                     continue
 
-        # Train/val split
         n = len(texts)
         if n == 0:
             raise ValueError(f"No texts loaded from {data_dir}")
-        
-        indices = list(range(n))
-        split_idx = int(train_ratio * n)
-        
-        if split == "train":
-            indices = indices[:split_idx]
-        else:
-            indices = indices[split_idx:]
 
-        self.texts = [texts[i] for i in indices]
-        self.labels = [labels[i] for i in indices]
+        indices_by_label = {}
+        for idx, label in enumerate(labels):
+            indices_by_label.setdefault(label, []).append(idx)
+
+        selected_indices = []
+        for label, idxs in indices_by_label.items():
+            random.shuffle(idxs)
+            split_idx = int(train_ratio * len(idxs))
+            if split == "train":
+                selected_indices.extend(idxs[:split_idx])
+            else:
+                selected_indices.extend(idxs[split_idx:])
+
+        self.texts = [texts[i] for i in selected_indices]
+        self.labels = [labels[i] for i in selected_indices]
 
         print(f"Loaded {len(self.texts)} {split} samples from Bangla news dataset")
 
